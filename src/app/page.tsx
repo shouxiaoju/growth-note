@@ -10,12 +10,24 @@
  * 获取文章和分类数据，在服务端渲染后直接返回 HTML，SEO 友好。
  */
 
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BookOpen, Pin, Folder, Tag } from 'lucide-react';
 import { DynamicIcon } from '@/components/ui/dynamic-icon';
 import { getAllArticles, getCategories } from '@/lib/content';
 import type { ArticleMeta } from '@/lib/content';
 import type { CategoryInfo } from '@/lib/categories';
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: '/',
+    types: {
+      'application/rss+xml': [
+        { url: '/feed.xml', title: '乐码手记 RSS 订阅' },
+      ],
+    },
+  },
+};
 
 /**
  * 格式化日期为中文格式
@@ -124,6 +136,11 @@ export default function HomePage() {
   // 最近更新：取最新的 6 篇
   const recentArticles = allArticles.slice(0, 6);
 
+  // Hero 主按钮：优先指向最新一篇文章，无文章时回退到前端分类
+  const heroHref = recentArticles[0]
+    ? `/docs/${recentArticles[0].slug}`
+    : '/docs/frontend/html';
+
   // 热门标签：从所有文章中统计出现频率最高的标签
   const tagCount: Record<string, number> = {};
   allArticles.forEach((a) =>
@@ -148,7 +165,7 @@ export default function HomePage() {
             「记录所学，分析所思，沉淀所悟」
           </p>
           <Link
-            href="/docs/frontend/html"
+            href={heroHref}
             className="inline-flex items-center gap-2 bg-primary text-primary-foreground px-6 py-2.5 rounded-lg hover:bg-primary/90 transition-colors"
           >
             开始探索
@@ -185,18 +202,27 @@ export default function HomePage() {
         {/* ========== 热门标签 ========== */}
         {popularTags.length > 0 && (
           <section>
-            <h2 className="text-2xl font-bold text-foreground mb-6 flex items-center gap-2">
-              <Tag className="inline-block" size={24} /> 热门标签
-            </h2>
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-2xl font-bold text-foreground flex items-center gap-2">
+                <Tag className="inline-block" size={24} /> 热门标签
+              </h2>
+              <Link
+                href="/tags"
+                className="text-sm text-primary hover:underline shrink-0"
+              >
+                查看全部标签 →
+              </Link>
+            </div>
             <div className="flex flex-wrap gap-2">
               {popularTags.map(([tag, count]) => (
-                <span
+                <Link
                   key={tag}
-                  className="text-sm px-3 py-1.5 rounded-full bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors cursor-default"
+                  href={`/tags/${encodeURIComponent(tag)}`}
+                  className="text-sm px-3 py-1.5 rounded-full bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors"
                 >
                   {tag}{' '}
                   <span className="text-xs opacity-60">({count})</span>
-                </span>
+                </Link>
               ))}
             </div>
           </section>

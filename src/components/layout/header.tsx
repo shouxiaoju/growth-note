@@ -30,15 +30,18 @@ export function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   // 搜索弹窗展开状态
   const [searchOpen, setSearchOpen] = useState(false);
-  // 暗黑模式
-  const { theme, setTheme } = useTheme();
+  // 暗黑模式（resolvedTheme：系统主题下的实际生效主题）
+  const { setTheme, resolvedTheme } = useTheme();
   // 客户端挂载标记（防止 hydration 不匹配）
   const [mounted, setMounted] = useState(false);
+  // 是否 macOS 平台（用于显示 ⌘K / Ctrl K 快捷键提示）
+  const [isMac, setIsMac] = useState(true);
   // 滚动阴影标记
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
     setMounted(true);
+    setIsMac(/Mac|iPhone|iPad/.test(navigator.platform));
   }, []);
 
   // 监听滚动，为导航栏添加阴影
@@ -72,7 +75,7 @@ export function Header() {
   // 导航链接配置
   const navLinks = [
     { href: '/docs/frontend/html', label: '前端开发' },
-    { href: '/docs/backend/java', label: '后端开发' },
+    { href: '/docs/backend/python', label: '后端开发' },
     { href: '/docs/ai/server-sent-events', label: 'AI / 智能开发' },
     { href: '/about', label: '关于' },
   ];
@@ -120,18 +123,18 @@ export function Header() {
               <Search size={16} />
               <span className="hidden sm:inline">搜索</span>
               <kbd className="hidden sm:inline text-xs bg-background border border-border px-1.5 py-0.5 rounded">
-                ⌘K
+                {isMac ? '⌘K' : 'Ctrl K'}
               </kbd>
             </button>
 
             {/* 暗黑模式切换 */}
             {mounted && (
               <button
-                onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
                 className="p-2 text-muted-foreground hover:text-foreground transition-colors"
                 aria-label="切换暗黑模式"
               >
-                {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+                {resolvedTheme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
               </button>
             )}
 

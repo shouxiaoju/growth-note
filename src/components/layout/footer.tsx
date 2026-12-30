@@ -40,10 +40,13 @@ export function Footer() {
               前端开发
             </Link>
             <Link
-              href="/docs/ai/prompt-engineering"
+              href="/docs/ai/server-sent-events"
               className="hover:text-foreground transition-colors"
             >
               AI 开发
+            </Link>
+            <Link href="/tags" className="hover:text-foreground transition-colors">
+              标签
             </Link>
             <Link
               href="/about"

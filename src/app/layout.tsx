@@ -23,7 +23,10 @@ import { Header } from '@/components/layout/header';
 import { Footer } from '@/components/layout/footer';
 import './globals.css';
 
+const BASE_URL = 'https://shouxiaoju.top';
+
 export const metadata: Metadata = {
+  metadataBase: new URL(BASE_URL),
   title: {
     // 默认标题 + 子页面模板标题（如 "JavaScript 基础语法 | 乐码手记"）
     default: '乐码手记',
@@ -41,6 +44,27 @@ export const metadata: Metadata = {
     'Prompt工程',
     '知识库',
   ],
+  alternates: {
+    // RSS 订阅源（供阅读器/爬虫自动发现）
+    types: {
+      'application/rss+xml': [
+        { url: '/feed.xml', title: '乐码手记 RSS 订阅' },
+      ],
+    },
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'zh_CN',
+    url: BASE_URL,
+    siteName: '乐码手记',
+    title: '乐码手记',
+    description: '记录所学，分析所思，沉淀所悟 —— 个人技术学习笔记',
+  },
+  twitter: {
+    card: 'summary',
+    title: '乐码手记',
+    description: '记录所学，分析所思，沉淀所悟 —— 个人技术学习笔记',
+  },
 };
 
 export default function RootLayout({

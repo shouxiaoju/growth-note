@@ -35,7 +35,7 @@ interface CategoryNode {
   children: {
     name: string;
     slug: string;
-    count: number;
+    articleCount: number;
     articles: { title: string; slug: string }[];
   }[];
 }
@@ -147,9 +147,9 @@ export function Sidebar() {
                           >
                             <span>{child.name}</span>
                             {/* 文章计数 */}
-                            {child.count > 0 && (
+                            {child.articleCount > 0 && (
                               <span className="text-xs text-muted-foreground ml-1">
-                                {child.count}
+                                {child.articleCount}
                               </span>
                             )}
                           </Link>

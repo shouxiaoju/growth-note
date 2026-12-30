@@ -1,7 +1,7 @@
 /**
- * @file 文章正文渲染组件（客户端组件）
+ * @file 文章正文渲染组件（服务端组件）
  * @description 将 MDX 正文内容渲染为 HTML，功能包括：
- *   - 使用 next-mdx-remote 解析和渲染 MDX 内容
+ *   - 使用 next-mdx-remote/rsc 在服务端编译并渲染 MDX 内容
  *   - 自定义 MDX 组件映射（覆盖默认 HTML 标签的样式）
  *   - 代码块语法高亮（通过 rehype-highlight 插件 + highlight.js CSS）
  *   - 表格、引用块、列表等元素的样式优化
@@ -20,18 +20,16 @@
  *     - .article-content code        → 行内代码：浅背景 + 圆角 + 等宽
  *     - .article-content pre code    → 代码块内代码：bg-transparent（无背景）
  *
- * 注意：本组件为客户端组件，因为 next-mdx-remote 的 MDXRemote
- *       需要在客户端环境中序列化和反序列化 MDX 内容。
+ * 注意：本组件为服务端组件，MDX 在服务端完成编译并直接输出 HTML：
+ *   - 文章正文进入首屏 HTML，无骨架屏闪烁，SEO 友好
+ *   - MDX 编译器不打进客户端 bundle
+ *   - TOC 挂载时标题 DOM 已存在，滚动高亮可正常工作
  */
 
-'use client';
-
-import { MDXRemote } from 'next-mdx-remote';
-import { serialize } from 'next-mdx-remote/serialize';
+import { MDXRemote } from 'next-mdx-remote/rsc';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeSlug from 'rehype-slug';
 import remarkGfm from 'remark-gfm';
-import { useEffect, useState } from 'react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import SseDemoPage from '@/app/demo/sse/page';
 import { PreBlock } from '@/components/docs/pre-block';
@@ -139,37 +137,19 @@ const mdxComponents = {
   SseDemoPage
 };
 
-export function ArticleContent({ content }: ArticleContentProps) {
-  // 序列化后的 MDX 源（异步处理）
-  const [mdxSource, setMdxSource] = useState<Awaited<
-    ReturnType<typeof serialize>
-  > | null>(null);
-
-  // 将原始 MDX 字符串序列化为可渲染的 MDXRemote 数据
-  useEffect(() => {
-    serialize(content, {
-      mdxOptions: {
-        remarkPlugins: [remarkGfm],     // 支持 GFM 语法（表格、删除线等）
-        rehypePlugins: [rehypeSlug, rehypeHighlight], // 自动生成锚点 id + 代码高亮
-      },
-    }).then(setMdxSource);
-  }, [content]);
-
-  // 序列化完成前显示加载状态
-  if (!mdxSource) {
-    return (
-      <div className="animate-pulse space-y-4">
-        <div className="h-8 bg-muted rounded w-3/4" />
-        <div className="h-4 bg-muted rounded w-full" />
-        <div className="h-4 bg-muted rounded w-5/6" />
-        <div className="h-32 bg-muted rounded" />
-      </div>
-    );
-  }
-
+export async function ArticleContent({ content }: ArticleContentProps) {
   return (
     <div className="article-content">
-      <MDXRemote {...mdxSource} components={mdxComponents} />
+      <MDXRemote
+        source={content}
+        components={mdxComponents}
+        options={{
+          mdxOptions: {
+            remarkPlugins: [remarkGfm], // 支持 GFM 语法（表格、删除线等）
+            rehypePlugins: [rehypeSlug, rehypeHighlight], // 自动生成锚点 id + 代码高亮
+          },
+        }}
+      />
     </div>
   );
 }

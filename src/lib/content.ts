@@ -23,6 +23,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import { cache } from 'react';
 import matter from 'gray-matter';
 import GithubSlugger from 'github-slugger';
 import { categoryConfig } from './categories';
@@ -101,8 +102,10 @@ function walkDir(dir: string, baseDir: string = ''): string[] {
 /**
  * 获取所有文章元数据，按日期倒序排列（最新的在前）
  * 用于首页"最近更新"列表和搜索
+ *
+ * 使用 React.cache 做请求级缓存：同一次请求/渲染内多次调用只读盘一次
  */
-export function getAllArticles(): ArticleMeta[] {
+export const getAllArticles = cache((): ArticleMeta[] => {
   if (!fs.existsSync(contentDir)) return [];
 
   const files = walkDir(contentDir);
@@ -114,7 +117,7 @@ export function getAllArticles(): ArticleMeta[] {
     .filter((a): a is ArticleMeta => a !== null);
 
   return articles.sort((a, b) => (a.date > b.date ? -1 : 1));
-}
+});
 
 /**
  * 获取指定分类下的所有文章，按 order 字段排序
@@ -242,18 +245,117 @@ export function searchArticles(query: string): ArticleMeta[] {
  *   [{ id: "1-什么是异步编程", text: "1. 什么是异步编程", level: 2 }, ...]
  */
 export function getTocFromContent(content: string): { id: string; text: string; level: number }[] {
-  const headingRegex = /^(#{1,4})\s+(.+)$/gm;
   const toc: { id: string; text: string; level: number }[] = [];
   const slugger = new GithubSlugger();
-  let match;
+  // 逐行扫描：跳过 ``` / ~~~ 代码围栏内的内容，避免把代码注释（如 Python 的 # 注释）误识别为标题
+  // 注意用 /\r?\n/ 兼容 Windows CRLF 换行，行尾残留 \r 会导致下方标题正则的 $ 锚点匹配失败
+  let inCodeBlock = false;
+  let fenceChar = '';
 
-  while ((match = headingRegex.exec(content)) !== null) {
-    const level = match[1].length;
-    const text = match[2].trim();
-    // 使用 github-slugger 生成与 rehype-slug 完全一致的锚点 ID（含去重逻辑）
-    const id = slugger.slug(text);
-    toc.push({ id, text, level });
+  for (const line of content.split(/\r?\n/)) {
+    const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      if (!inCodeBlock) {
+        inCodeBlock = true;
+        fenceChar = fenceMatch[1][0];
+      } else if (fenceMatch[1][0] === fenceChar) {
+        inCodeBlock = false;
+        fenceChar = '';
+      }
+      continue;
+    }
+    if (inCodeBlock) continue;
+
+    const headingMatch = line.match(/^(#{1,4})\s+(.+)$/);
+    if (headingMatch) {
+      const level = headingMatch[1].length;
+      const text = headingMatch[2].trim();
+      // 使用 github-slugger 生成与 rehype-slug 完全一致的锚点 ID（含去重逻辑）
+      const id = slugger.slug(text);
+      toc.push({ id, text, level });
+    }
   }
 
   return toc;
+}
+
+/**
+ * 统计所有标签及其出现次数，按出现频率倒序排列
+ * 用于首页"热门标签"和 /tags 聚合页
+ */
+export function getAllTags(): { tag: string; count: number }[] {
+  const tagCount: Record<string, number> = {};
+  getAllArticles().forEach((a) =>
+    a.tags.forEach((t) => {
+      tagCount[t] = (tagCount[t] || 0) + 1;
+    })
+  );
+  return Object.entries(tagCount)
+    .map(([tag, count]) => ({ tag, count }))
+    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+}
+
+/**
+ * 获取包含指定标签的所有文章，按日期倒序
+ * 用于 /tags/[tag] 标签详情页
+ */
+export function getArticlesByTag(tag: string): ArticleMeta[] {
+  return getAllArticles().filter((a) => a.tags.includes(tag));
+}
+
+/**
+ * 获取所有分类路径（顶级分类 + 子分类）
+ * 用于 sitemap 与 generateStaticParams 静态化
+ */
+export function getCategorySlugs(): string[] {
+  const slugs: string[] = [];
+  for (const category of getCategories()) {
+    slugs.push(category.slug);
+    for (const child of category.children) {
+      slugs.push(child.slug);
+    }
+  }
+  return slugs;
+}
+
+/**
+ * 获取相关文章推荐：优先同标签、其次同分类
+ * @param currentSlug - 当前文章 slug（排除自身）
+ * @param category - 当前文章分类
+ * @param tags - 当前文章标签
+ * @param limit - 最多返回条数
+ */
+export function getRelatedArticles(
+  currentSlug: string,
+  category: string,
+  tags: string[],
+  limit = 3
+): ArticleMeta[] {
+  const scored = getAllArticles()
+    .filter((a) => a.slug !== currentSlug)
+    .map((a) => {
+      const sharedTags = a.tags.filter((t) => tags.includes(t)).length;
+      const sameCategory = a.category === category ? 1 : 0;
+      return { article: a, score: sharedTags * 2 + sameCategory };
+    })
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  return scored.slice(0, limit).map(({ article }) => article);
+}
+
+/**
+ * 估算文章阅读时长（分钟）
+ * 中文按 400 字/分钟、英文按 200 词/分钟，去掉代码块和 Markdown 符号
+ */
+export function getReadingTime(content: string): number {
+  const plain = content
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`]*`/g, ' ')
+    .replace(/[#>*_\[\]()!|~-]/g, ' ');
+  const cjkCount = (plain.match(/[\u4e00-\u9fff]/g) || []).length;
+  const wordCount = (
+    plain.replace(/[\u4e00-\u9fff]/g, ' ').match(/[a-zA-Z0-9]+/g) || []
+  ).length;
+  return Math.max(1, Math.round(cjkCount / 400 + wordCount / 200));
 }
