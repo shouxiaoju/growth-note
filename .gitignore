@@ -157,3 +157,8 @@ Desktop.ini
 # Misc
 .coze-logs
 .preview
+
+# Certificate files
+test.crt
+test.csr
+test.key
