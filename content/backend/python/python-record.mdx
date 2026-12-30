@@ -118,3 +118,189 @@ def dedup(lst):
 
 print(dedup([3, 1, 2, 3, 1, 4]))   # [3, 1, 2, 4]
 ```
+
+# 装饰器本质与参数化实现
+>解释Python装饰器原理，手写一个带参数的装饰器，记录函数执行时间。
+
+## 什么是装饰器
+>装饰器（Decorator）是 Python 中的一种高级功能，用于在**不修改原函数代码**的前提下，动态扩展函数或类的功能。
+>本质上，装饰器是一个函数：它接收一个函数作为参数，并返回一个新的函数（通常是对原函数的增强版本）。
+
+## 基本语法
+```python
+# 定义装饰器函数
+def logTime(fun):
+    def wrapper():
+        # 调用前
+        print("执行前")
+
+        fun()
+
+        # 调用后
+        print("执行后")
+
+    return wrapper
+
+@logTime # 使用装饰器
+def target_function():
+    print("原函数执行")
+
+target_function()
+'''
+执行前
+原函数执行
+执行后
+'''
+
+#logTime：装饰器函数（接收原函数）
+#wrapper：包装函数（真正被执行）
+#@logTime：等价于函数替换 target_function = logTime(target_function)
+```
+
+## 带参数的装饰器
+>如果原函数有参数，需要在 wrapper 中使用 *args, **kwargs：
+```python
+def logTime(fun):
+    def wrapper(*args, **kwargs): #使用 *args, **kwargs 可以兼容任意参数函数。
+        # 调用前
+        print("执行前")
+
+        fun(*args, **kwargs)
+
+        # 调用后
+        print("执行后")
+
+    return wrapper
+
+@logTime # 使用装饰器
+def target_function(name):
+    print(f"原函数执行入参是{name}")
+
+target_function("张三")
+'''
+执行前
+原函数执行入参是张三
+执行后
+'''
+```
+## 装饰器本身带参数
+>如果装饰器本身带参数：需要再套一层函数：
+```python
+def repeat(n):
+    def logTime(fun):
+        def wrapper(*args, **kwargs):
+            print(n)
+            fun(*args, **kwargs)
+        return wrapper
+    return logTime
+
+@repeat("我是装饰器本身携带的参数") # 使用装饰器
+def target_function(name):
+    print(f"原函数执行入参是{name}")
+
+target_function("张三")
+'''
+我是装饰器本身携带的参数
+原函数执行入参是张三
+'''
+```
+
+## 使用 functools.wraps
+>装饰器会丢失原函数的元信息（如 __name__、__doc__），用 functools.wraps 可以保留：
+
+```python
+import functools
+
+def my_decorator(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        """装饰器"""
+        print("执行前")
+        return func(*args, **kwargs)
+    return wrapper
+
+@my_decorator
+def say_hello():
+    """打招呼"""
+    print("Hello!")
+
+print(say_hello.__name__)  # say_hello（而非 wrapper）
+print(say_hello.__doc__)   # 打招呼
+
+'''
+如果不使用@functools.wraps(func)
+print(say_hello.__name__)  # wrapper
+print(say_hello.__doc__)   # 装饰器
+'''
+```
+## 手写一个带参数的装饰器，记录函数执行时间
+```python
+from datetime import datetime
+import functools
+
+
+def log_time(fun):
+    @functools.wraps(fun)
+    def wrapper(*args, **kwargs):
+        now =  datetime.now()
+        result = fun(*args, **kwargs)
+        end = datetime.now() - now
+        print(f"函数执行时间：{end}")
+        return result
+    return wrapper
+
+@log_time
+def get_fun(a,b):
+    return a+b
+
+get_fun(2,3)
+```
+
+# 列表推导式与生成器表达式有什么区别
+>列表推导式是立即在内存里生成完整列表，生成器表达式只生成一个惰性迭代器，按需逐个产出元素。
+
+## 语法差异
+```python
+lst = [x * x for x in range(10)]     # 列表推导式：方括号
+gen = (x * x for x in range(10))     # 生成器表达式：圆括号
+```
+
+## 关键区别
+|维度|	列表推导式 [...]|	生成器表达式 (...)
+|:------|:------|:------|
+|求值时机|	立即求值，一次性生成全部元素|	惰性求值，用到时才计算下一个
+|内存占用|	占 O(n) 内存，存全部结果|	几乎恒定，只存当前元素和状态
+|返回类型|	list|	generator（迭代器）
+|可否多次遍历|	可以，反复迭代|	只能遍历一次，耗尽后为空
+|是否支持 len()/索引|	支持|	不支持
+|适用场景|	需要多次访问、数据量小|	数据量大、只需遍历一次、管道处理
+
+## 内存与惰性演示
+```python
+import sys
+
+lst = [x for x in range(1_000_000)]
+gen = (x for x in range(1_000_000))
+
+print(sys.getsizeof(lst))   # 约 8000000+ 字节
+print(sys.getsizeof(gen))   # 约 100 多字节，恒定
+
+#生成器表达式在创建时不执行任何计算，只在 next() 或 for 迭代时逐个求值。
+```
+
+## 生成器表达式只能遍历一次
+
+```python
+gen = (x for x in range(3))
+print(list(gen))   # [0, 1, 2]
+print(list(gen))   # []  —— 已耗尽
+```
+
+## 一个容易忽略的点
+>函数调用时，生成器表达式作为唯一参数可以省略圆括号：
+
+```python
+sum(x for x in range(10))   # 合法
+sum((x for x in range(10))) # 等价，多一层括号
+```
+>但列表推导式没有这个省略规则。另外，生成器表达式不能像列表推导式那样直接嵌套多个 for 并保持可读性，复杂逻辑建议改用生成器函数 yield。
