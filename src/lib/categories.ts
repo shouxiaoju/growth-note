@@ -79,6 +79,7 @@ export const categoryConfig: Record<string, { name: string; icon: string; descri
     children: {
       'server-sent-events': 'SSE 流式输出',
       'prompt-engineering': 'Prompt 工程',
+      //'math':'数学通识',
       //'agent-development': 'Agent 开发',
       //'ai-tools': 'AI 工具',
       //rag: 'RAG',
